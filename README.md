@@ -58,9 +58,9 @@ Frontend:
 npm run dev --prefix client
 ```
 
-Vite runs at `http://localhost:5173`; the Express API runs at `http://localhost:5000`. The initial health endpoint is `GET http://localhost:5000/api/v1/health`. CORS permits the configured local frontend origin.
+Vite runs at `http://localhost:5173`; the Express API runs at `http://localhost:5000`. The API loads `server/.env`, validates that `MONGODB_URI` targets the `billaudit` database, and connects to MongoDB before opening its HTTP listener. Startup reports missing configuration, authentication, and network failures without printing the URI or raw database errors. CORS permits the configured local frontend origin.
 
-The database connection module is available for future application wiring. The initial server and health endpoint do not connect to MongoDB.
+The health endpoint is `GET http://localhost:5000/api/v1/health`. It reports application and database status without returning connection details. A connected API returns HTTP 200; a disconnected database returns HTTP 503. Stop the API with Ctrl+C to close the HTTP listener and MongoDB connection cleanly.
 
 ## Checks
 
@@ -68,7 +68,12 @@ The database connection module is available for future application wiring. The i
 npm run build --prefix client
 Push-Location .\server
 npm run check
+npm run db:verify
 Pop-Location
 ```
 
-The backend `check` script verifies the server entry point's JavaScript syntax. No automated test suite has been added in this initialization phase.
+`db:verify` requires the local `server/.env` to point to the `billaudit` database. It verifies database connection and the health endpoint, then inserts, retrieves, updates, and deletes a unique temporary document in the dedicated `billaudit_phase2_verification` collection. Cleanup removes only that run's document; the script never drops collections or databases. It closes its temporary listener and database connection when finished. Do not run it against a production database.
+
+**Phase 2 verification status:** The user independently reports that `npm run db:verify` completed successfully, including the MongoDB connection, health endpoint, CRUD operations, and connection closure. The user checked Atlas IP access and database-user permissions and corrected the local connection string, including `authSource=admin`. The precise cause of the initial connection failure was not confirmed. This is the user's independent verification report; CodeZero did not rerun the database check.
+
+The backend `check` script verifies the server entry point's JavaScript syntax. The repository does not yet include a separate automated unit-test suite.
