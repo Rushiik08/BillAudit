@@ -4,6 +4,10 @@
 
 BillAudit is a MERN-stack application for helping businesses review supplier invoices and identify billing discrepancies before payment. The React client provides connected dashboard, vendor, invoice, and audit review workflows backed by the Express API.
 
+**Developer:** Rushikesh Santosh Kurukale
+
+**Assessment:** Frigga Cloud Labs Software Developer Intern
+
 ## Technology
 
 - React and Vite (`client/`)
@@ -11,6 +15,42 @@ BillAudit is a MERN-stack application for helping businesses review supplier inv
 - MongoDB Atlas (configure locally; no credentials are included)
 - React Router for frontend navigation
 - Lucide React for interface icons
+
+## Start here
+
+- [Demo guide](./DEMO_GUIDE.md) — run the prepared synthetic invoice scenarios and review audit outcomes.
+- [Interview walkthrough](./PROJECT_WALKTHROUGH.md) — concise presentation flow, architecture, trade-offs, and limitations.
+- [CodeZero usage and attribution](./CODEZERO_USAGE.md) — preserved development evidence and separately attributed verification.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser --> Client["React client<br/>routes, forms, API client"]
+  Client --> API["Express REST API<br/>routes, validation, controllers"]
+  API --> Services["Billing and audit services"]
+  Services --> Models["Mongoose models"]
+  Models --> MongoDB[(MongoDB)]
+  Services --> Summary["Audit summary"]
+  Summary --> Client
+```
+
+Invoice create/update requests are validated by the API, calculated using exact scaled-integer money, and audited before results are returned. The client keeps supplier-declared amounts separate from calculated values. MongoDB stores invoices with their current audit snapshot and resolution data; the dashboard summarizes those currently stored records.
+
+## Screenshots
+
+The images below are genuine captures of the local application with synthetic demo data. They are illustrative captures, not a claim of independent developer testing or a cross-browser certification. The CSS viewport was set to 1440×900 for desktop, 900×1000 for tablet, and 390×844 for mobile; full-page images may be taller than the viewport. The tablet and mobile dashboard captures show horizontal overflow in the recent-invoices table, clipping columns at the right edge. Responsive layout at these widths remains a limitation.
+
+| View | Capture |
+| --- | --- |
+| Dashboard, desktop | ![BillAudit dashboard](./docs/screenshots/dashboard-desktop.png) |
+| Vendor directory | ![BillAudit vendors](./docs/screenshots/vendors-desktop.png) |
+| Invoice list and audit status | ![BillAudit invoices](./docs/screenshots/invoices-desktop.png) |
+| Invoice form and calculated preview | ![BillAudit invoice calculation preview](./docs/screenshots/invoice-form-preview-desktop.png) |
+| Flagged invoice audit | ![BillAudit flagged audit](./docs/screenshots/audit-flagged-desktop.png) |
+| Resolved audit with retained findings | ![BillAudit resolved audit](./docs/screenshots/audit-resolution.png) |
+| Dashboard, tablet viewport | ![BillAudit tablet dashboard](./docs/screenshots/dashboard-tablet.png) |
+| Dashboard, mobile viewport | ![BillAudit mobile dashboard](./docs/screenshots/dashboard-mobile.png) |
 
 ## Phase 5 frontend
 
@@ -92,7 +132,7 @@ All responses use `{ "success": true, "data": ... }` on success and `{ "success"
 | --- | --- | --- |
 | GET, POST | `/api/v1/vendors` | List or create vendors |
 | GET, PATCH, DELETE | `/api/v1/vendors/:id` | Retrieve, partially update, or delete a vendor |
-| GET, POST | `/api/v1/invoices` | List or create invoices; list accepts optional `?vendorId=` |
+| GET, POST | `/api/v1/invoices` | List or create invoices; list accepts optional `?vendorId=` and `?auditStatus=` filters |
 | GET, PUT, DELETE | `/api/v1/invoices/:id` | Retrieve, replace, or delete an invoice |
 | POST | `/api/v1/invoices/:id/audit` | Recalculate and persist an audit |
 | GET | `/api/v1/invoices/:id/audit` | Retrieve the stored audit and resolution |
@@ -192,7 +232,7 @@ These are developer-reported independent results, not results attributed to Code
 
 **Copilot-assisted fix:** A vendor deletion rejected with HTTP 409 because invoices referenced the vendor was incorrectly treated as a vendor-list loading error, hiding the list until Retry. The delete-action error now has separate state from list-loading errors, so the existing vendor list remains visible alongside the error message. No backend or MongoDB configuration was changed.
 
-**Copilot-assisted browser verification:** The shared local application was exercised at desktop **1440×900**, tablet **900×1000**, and mobile **390×844**. No horizontal overflow was observed. Browser checks confirmed:
+**Copilot-assisted browser verification:** The shared local application was exercised at desktop **1440×900**, tablet **900×1000**, and mobile **390×844**. The Phase 6 vendor, invoice, and audit workflow checks recorded no horizontal overflow. A later full-page dashboard capture review found horizontal document overflow at tablet and mobile widths, with recent-invoice table columns clipped at the right edge; the earlier observation was not an app-wide responsive check. Browser checks confirmed:
 
 - Vendor search isolates the matching vendor; clearing search restores both test vendors.
 - Invoice search isolates the matching invoice. Vendor and audit-status filters return the expected verified, flagged, and empty combined-filter results; clearing filters restores both invoices.
@@ -208,11 +248,17 @@ All unique synthetic records created for these browser checks were deleted. The 
 
 **Independent developer verification:** The browser interactions and automated commands above were run through the Copilot-assisted session, not independently rerun by the developer. The developer-reported Phase 5 results above remain separately attributed; no Phase 6 screenshot evidence or separate developer-run browser results were supplied.
 
-**Remaining unverified:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The client README template cleanup remains deferred to Phase 7. Authentication and per-user authorization are not implemented; do not expose the API publicly.
+**Remaining unverified at the end of Phase 6:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The client README cleanup was then deferred and has since been completed in Phase 7. Authentication and per-user authorization are not implemented; do not expose the API publicly.
+
+### Phase 7 documentation and demo preparation
+
+The project now includes a synthetic-data [demo guide](./DEMO_GUIDE.md), an [interview walkthrough](./PROJECT_WALKTHROUGH.md), and project-specific frontend setup notes in [client/README.md](./client/README.md). Local browser captures are stored in `docs/screenshots/`. The demo records are intentionally retained temporarily for presentation; the guide lists the exact record IDs and safe cleanup order. They are synthetic records, not production data.
+
+Copilot-assisted browser capture and this documentation work are recorded separately from CodeZero's Phases 1–5 implementation in [CODEZERO_USAGE.md](./CODEZERO_USAGE.md). The screenshots are not independent developer verification. The session's Phase 7 client/server check set passed: lint, client tests (5/5), production build, backend syntax check, backend unit tests (12/12), and MongoDB integration tests (2/2). These results preceded the final screenshot recapture and responsive-layout documentation correction; those follow-up changes affected only documentation and PNG assets, and tests were not rerun. These are session-run results, not independent developer results.
 
 ### Limitations
 
-This deterministic arithmetic check does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This application has no authentication or per-user data isolation, so expose its write API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR, or payment blocking. Dashboard historical exposure is based on the audit findings currently stored on invoices, not an immutable event history.
+This deterministic arithmetic check is rule-based, not machine learning, and does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This application has no authentication or per-user data isolation, so expose its write API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR or invoice PDF extraction, or payment blocking. The dashboard's recent-invoices table overflows horizontally at the captured tablet and mobile widths and needs a responsive layout follow-up. Dashboard historical exposure is based on the audit findings currently stored on invoices, not an immutable event history.
 
 **Phase 2 verification status:** The user independently reports that `npm run db:verify` completed successfully, including the MongoDB connection, health endpoint, CRUD operations, and connection closure. The user checked Atlas IP access and database-user permissions and corrected the local connection string, including `authSource=admin`. The precise cause of the initial connection failure was not confirmed. This is the user's independent verification report; CodeZero did not rerun the database check.
 

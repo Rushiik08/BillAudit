@@ -188,7 +188,7 @@ The developer's automated integration tests use the configured test environment 
 
 **Implementation:** Browser review reproduced a vendor deletion HTTP 409 when invoices still referenced that vendor. The Vendors page had incorrectly stored this action failure as a list-loading error, hiding the vendor table until Retry. Copilot separated the delete-action error state from list-loading error state in `client/src/pages/VendorsPage.jsx`. After the change, the API's error is shown while the existing vendor list remains available. Backend source, MongoDB configuration, and environment files were not changed.
 
-**Copilot-assisted browser verification:** The shared local application was checked at desktop 1440×900, tablet 900×1000, and mobile 390×844; no horizontal overflow was observed. Verified scenarios:
+**Copilot-assisted browser verification:** The shared local application was checked at desktop 1440×900, tablet 900×1000, and mobile 390×844. The Phase 6 session report said no horizontal overflow was observed while exercising the vendor, invoice, and audit workflows. A later full-page dashboard capture review found horizontal document overflow at tablet and mobile widths. The dashboard's recent-invoices table is clipped at the right edge at those widths, so the earlier observation was incomplete and should not be read as a comprehensive responsive check.
 
 - Vendor search returned only the matching synthetic vendor, and clearing search restored both.
 - Invoice search returned only the matching synthetic invoice.
@@ -212,4 +212,41 @@ Only unique synthetic records created for these checks were deleted. The final h
 
 **Independent developer verification:** These Phase 6 browser checks and automated commands were run using Copilot-assisted tools, not independently rerun by the developer. Earlier developer-reported Phase 5 results remain separately recorded above. No Phase 6 screenshots or independent developer browser results were supplied.
 
-**Not verified:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The default client README cleanup is intentionally deferred to Phase 7. Authentication and per-user authorization remain absent, so the unauthenticated write API must not be exposed publicly.
+**Not verified at the end of Phase 6:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The client README cleanup was then deferred to Phase 7 and is recorded as completed below. Authentication and per-user authorization remain absent, so the unauthenticated write API must not be exposed publicly.
+
+## Phase 7 – Documentation and demo preparation
+
+**CodeZero attribution:** CodeZero remains the primary development tool for Phases 1–5, including the complete React frontend. No new CodeZero implementation activity is claimed for this phase, and none of the historical CodeZero evidence above has been removed or reattributed.
+
+**Supplementary Copilot work:** Copilot reviewed the existing project documentation and replaced the remaining client starter-template README with project-specific setup and route notes. It prepared a demo guide and interview walkthrough, added an architecture diagram and links to the project documentation, and captured actual local-browser screenshots under `docs/screenshots/`. The screenshots and documents describe the current project; they do not represent new CodeZero contributions.
+
+**Browser and demo activity:** The shared local application was used to prepare and inspect six synthetic invoice scenarios for demonstration: a verified invoice, overbilling, underbilling, a resolved overbilling invoice with its original finding retained, a potential duplicate-line warning, and a component mismatch despite a matching grand total. A new-invoice form was populated with non-persistent preview values for screenshot capture; it was not submitted. The browser review and screenshots were Copilot-assisted, not independently performed by the developer.
+
+The browser CSS viewport was set to 1440×900 for desktop captures, 900×1000 for the tablet dashboard capture, and 390×844 for the mobile dashboard capture. The saved PNGs are full-page captures and may be taller than those viewports. The final capture review confirmed no horizontal document overflow in the desktop pages; the tablet and mobile dashboard captures show horizontal overflow and clipped recent-invoice columns. This responsive layout issue remains unfixed and should be addressed before claiming mobile/tablet readiness. These captures are illustrative only, not a cross-browser or accessibility certification. The developer did not independently capture or review these images; Copilot reviewed them as part of the final repository review.
+
+**Temporary synthetic records:** The records below were created only for the local demo and are intentionally retained temporarily for presentation. They contain synthetic contact data; email addresses use the reserved `.invalid` domain. Delete only these invoices first, then the three vendors, after the developer no longer needs them. Do not clear the database or delete unrelated demo records.
+
+| Record | Identifier |
+| --- | --- |
+| Apex Industrial Supplies | `6b2652f2d02197b9e9467a9e` |
+| Vertex Office Solutions | `6b2652f4d02197b9e9467a9f` |
+| Nova Technology Services | `6b2652f7d02197b9e9467aa0` |
+| `BA-DEMO-1797673714655-001-CORRECT` | `6b265304d02197b9e9467aa1` |
+| `BA-DEMO-1797673714655-002-OVERBILL` | `6b265305d02197b9e9467aa5` |
+| `BA-DEMO-1797673714655-003-UNDERBILL` | `6b265306d02197b9e9467aa9` |
+| `BA-DEMO-1797673714655-004-RESOLVED` | `6b265307d02197b9e9467aad` |
+| `BA-DEMO-1797673714655-005-DUPLICATE` | `6b265309d02197b9e9467ab1` |
+| `BA-DEMO-1797673714655-006-COMPONENT` | `6b265309d02197b9e9467ab8` |
+
+**Copilot-run automated verification:** This session ran the following checks after the documentation changes:
+
+- `npm run lint --prefix client` — passed; Oxlint reported no issues.
+- `npm test --prefix client` — 5 passed, 0 failed, 0 skipped.
+- `npm run build --prefix client` — passed; Vite transformed 2,264 modules and completed in 5.77 seconds.
+- `npm run check --prefix server` — passed.
+- `npm test --prefix server` — 12 passed, 0 failed, 0 skipped.
+- `npm run test:integration --prefix server` — 2 passed, 0 failed, 0 skipped; MongoDB connected and the integration test cleaned up its own records.
+
+Total automated tests in this run: 19 passed, 0 failed, 0 skipped. These checks preceded the final screenshot recapture and responsive-layout documentation correction; those follow-up changes affected only documentation and PNG assets, and the tests were not rerun. The developer has not independently rerun these Phase 7 commands. Authentication and per-user authorization remain unimplemented; do not expose the unauthenticated write API publicly.
+
+The browser dashboard was reloaded after the integration run and still showed three vendors and six demo invoices, confirming that the test suite's cleanup left the retained presentation records intact.
