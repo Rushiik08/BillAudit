@@ -2,13 +2,35 @@
 
 **Intelligent Billing Verification Platform**
 
-BillAudit is a MERN-stack project foundation for helping businesses review supplier invoices. Authentication, supplier/product management, invoice verification, and other business features are not implemented yet.
+BillAudit is a MERN-stack application for helping businesses review supplier invoices and identify billing discrepancies before payment. The React client provides connected dashboard, vendor, invoice, and audit review workflows backed by the Express API.
 
 ## Technology
 
 - React and Vite (`client/`)
 - Node.js, Express, and Mongoose (`server/`)
 - MongoDB Atlas (configure locally; no credentials are included)
+- React Router for frontend navigation
+- Lucide React for interface icons
+
+## Phase 5 frontend
+
+The client uses a responsive financial-workspace shell with Dashboard, Vendors, Invoices, and Audit Center routes. Dashboard totals, counts, recent invoices, vendor records, invoice details, and stored audit findings are loaded from the backend API; the client does not use mock dashboard numbers.
+
+Vendor management includes list/search, create, edit, details, and delete confirmation. Invoice management includes search and vendor/status filters, create/edit/detail/delete flows, dynamic line items, and the backend audit result after saving. Its billing preview uses scaled integer arithmetic and half-up cent rounding, applies discount before tax, and remains separate from the supplier-declared amounts unless the user explicitly copies the calculated amounts.
+
+The Audit Center can filter pending, verified, flagged, and resolved invoices; compare declared and calculated subtotal, discount, tax, and grand total; inspect discrepancy explanations and potential duplicate-line warnings; re-audit with confirmation; and resolve flagged invoices using a required note. A resolved status records a human review, not proof that declared amounts were correct. Editing or re-auditing can clear the prior resolution and replace findings.
+
+The centralized client API reads `VITE_API_BASE_URL` when set and otherwise uses `http://localhost:5000/api/v1`. To point the client at another local backend, put its `/api/v1` URL in `VITE_API_BASE_URL` in an ignored `client/.env.local` file; the backend must also allow the frontend's origin through its CORS configuration. No database connection detail is sent to or configured in the frontend.
+
+Frontend folders are organized by API modules, reusable common/layout components, dashboard/vendor/invoice/audit features, route pages, money/formatting utilities, and shared responsive styles. Status and discrepancy charts are CSS-based. Financial amounts are displayed in INR as an assessment presentation convention; the app does not support multiple currencies.
+
+Run the frontend checks from the repository root:
+
+```powershell
+npm run lint --prefix client
+npm test --prefix client
+npm run build --prefix client
+```
 
 ## Prerequisites
 
@@ -146,9 +168,27 @@ Phase 2's separate `npm run db:verify` checks connection and CRUD in the dedicat
 
 `npm run check` syntax-checks the backend server entry point. For a full manual syntax check, use `node --check` on the source, scripts, and test files.
 
+## Frontend verification
+
+`npm run lint --prefix client` runs Oxlint. `npm test --prefix client` runs Node's built-in tests for exact integer money calculations, supported input precision, rounding, and signed difference formatting. `npm run build --prefix client` creates the Vite production bundle.
+
+### Phase 5 contribution and independent verification
+
+CodeZero by Frigga Cloud Labs was the primary development tool for Phases 1–5, including the complete React frontend implementation. The activity-by-activity contribution and verification record is in [CODEZERO_USAGE.md](./CODEZERO_USAGE.md). GitHub Copilot was used only as a supplementary tool to debug the 11 React state-in-effect lint warnings and reduce them to zero; its work is separately attributed in that record.
+
+The developer independently reports the following Phase 5 verification results:
+
+- Frontend lint: 0 warnings and 0 errors across 29 files using 104 rules.
+- Frontend tests: 5/5 passed; backend unit tests: 12/12 passed; MongoDB integration tests: 2/2 passed — 19/19 total, with zero failures or skips.
+- Frontend production build: passed in 428 ms; backend syntax check: passed; MongoDB connection: successful.
+- `server/.env` was confirmed ignored and untracked.
+- Browser testing was reported as successful. No individual scenarios, viewport measurements, or screenshots were supplied, so none are claimed here.
+
+These are developer-reported independent results, not results attributed to CodeZero or GitHub Copilot. The integration suite uses the configured local database and cleans up its own test records; do not run it against production data.
+
 ### Limitations
 
-This deterministic arithmetic check does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This phase has no authentication or per-user data isolation, so expose the API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR, payment blocking, or frontend invoice/vendor UI. The React dashboard is planned for Phase 5.
+This deterministic arithmetic check does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This application has no authentication or per-user data isolation, so expose its write API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR, or payment blocking. Dashboard historical exposure is based on the audit findings currently stored on invoices, not an immutable event history.
 
 **Phase 2 verification status:** The user independently reports that `npm run db:verify` completed successfully, including the MongoDB connection, health endpoint, CRUD operations, and connection closure. The user checked Atlas IP access and database-user permissions and corrected the local connection string, including `authSource=admin`. The precise cause of the initial connection failure was not confirmed. This is the user's independent verification report; CodeZero did not rerun the database check.
 

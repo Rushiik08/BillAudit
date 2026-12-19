@@ -126,4 +126,58 @@ Unit coverage includes the matched case, the 126.00 overbilling example, underbi
 
 **Correction and cleanup:** The developer says the invoice correction path passed through the independently executed integration test; no separate manual correction result was supplied. They deleted only the synthetic invoice and vendor they had created. The final dashboard returned zero vendors, invoices, discrepancy counts, and monetary totals.
 
-**Current limitations:** The engine is deterministic rule-based billing verification, not machine learning or confirmed fraud detection. Potential duplicate line items need human review. There is no authentication or per-user authorization, statutory tax compliance verification, or immutable audit history; invoice updates can replace earlier findings. The React frontend/dashboard is planned for Phase 5. CodeZero did not run or independently confirm the developer's Phase 4 checks.
+**Limitations at the time of this Phase 4 verification:** The engine is deterministic rule-based billing verification, not machine learning or confirmed fraud detection. Potential duplicate line items need human review. There is no authentication or per-user authorization, statutory tax compliance verification, or immutable audit history; invoice updates can replace earlier findings. The React frontend/dashboard was planned for Phase 5 at that time. CodeZero did not run or independently confirm the developer's Phase 4 checks.
+
+## Activity 7 – Phase 5 React Frontend
+
+**CodeZero-assisted implementation:** Replaced the starter landing page with a React Router application shell, accessible responsive navigation, shared status/loading/error/empty UI, a backend health indicator, and a centralized fetch API client. Added vendor and invoice API modules, the live dashboard, vendor list/search/create/edit/details/delete workflows, invoice filters and CRUD/detail views, an exact-integer billing preview, and an Audit Center for status filters, stored findings, re-audit, and resolution. Updated the README and added focused Node built-in money tests.
+
+**Design and integration decisions:** Added `react-router-dom` for navigation and `lucide-react` for interface icons; no chart package or test framework was added. CSS-based charts show the actual dashboard response. The client maps invoice vendor IDs to names from the vendor endpoint, formats backend decimal strings without converting money to JavaScript `Number`, and uses `BigInt` scaled integers and half-up rounding for line previews. Declared amounts stay separate from the preview unless the user selects the explicit copy action. API failures surface backend messages including validation and conflict errors. The health endpoint's direct response is handled separately from the success-envelope API routes.
+
+The audit UI clearly labels duplicate line items as potential issues requiring human review, preserves the distinction between matched grand totals and verified status, and explains that resolution is not proof of correctness. Historical exposure is described as the current stored findings, not an immutable event history. Editing or re-auditing can clear the prior resolution. Backend application code and database configuration were not changed. Credentials were neither accessed nor recorded.
+
+**Dependency installation and issue correction:** The user approved `npm install --prefix client react-router-dom lucide-react`. It succeeded, adding 49 packages; npm reported 0 vulnerabilities. One intermediate production build warned that a dynamic import of the vendors API module was ineffective because it was also statically imported. The client now uses a static import, and the final build completed without warnings.
+
+**CodeZero-run verification and actual results:**
+
+- `npm test --prefix client` — 5 tests passed, 0 failed, 0 skipped. Coverage includes the 2124.00 assessment calculation, negative signed difference formatting, half-up half-cent rounding, quantity/money precision, and percentage bounds.
+- `npm run build --prefix client` — passed; Vite transformed 2,264 modules and emitted the production bundle.
+- `Push-Location 'D:\BillAudit\server'; try { npm test; if ($LASTEXITCODE -ne 0) { throw 'Backend unit tests failed' } } finally { Pop-Location }` — passed, 12 tests, 0 failures, 0 skipped.
+- `Get-ChildItem 'D:\BillAudit\server\src','D:\BillAudit\server\tests' -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw ('Syntax check failed: ' + $_.FullName) } }` — completed successfully for backend source and test JavaScript files.
+- `Push-Location 'D:\BillAudit\server'; try { npm run check; if ($LASTEXITCODE -ne 0) { throw 'Backend syntax check failed' } } finally { Pop-Location }` — passed.
+- `Push-Location 'D:\BillAudit\server'; try { npm run test:integration; if ($LASTEXITCODE -ne 0) { throw 'Backend integration tests failed' } } finally { Pop-Location }` — passed, 2 tests, 0 failures, 0 skipped. MongoDB connected; health and vendor/invoice API integration checks passed, and the test-managed records were cleaned up by the existing suite.
+
+**Independent developer verification:** CodeZero did not perform independent browser or end-to-end verification. The developer's later independent Phase 5 results, including the reported browser testing, are recorded separately after the Copilot continuation section below.
+
+**Known limitations:** The backend currently has no authentication or per-user authorization; this frontend is intended for trusted local/development use and the write API should not be exposed publicly. There is no pagination, multi-currency support, statutory tax verification, OCR, ML, or confirmed fraud detection. Dashboard numbers are live backend statistics and historical exposure is only the currently stored invoice audit findings. The developer later reported successful browser testing; details are recorded separately below.
+
+## Supplementary GitHub Copilot continuation – React lint cleanup
+
+**Attribution:** CodeZero remains the primary development tool for Phases 1–5 and its implementation and records above are preserved. GitHub Copilot was used only for supplementary debugging and completion after CodeZero reached its daily limit. The following targeted lint cleanup and verification are Copilot-assisted work, not CodeZero work.
+
+**Changes made:** Resolved all 11 initial `react(set-state-in-effect)` warnings in the mobile navigation, vendor form, invoice form, vendor and invoice lists, vendor and invoice detail pages, dashboard, and Audit Center. Form initialization now follows component mount/explicit user actions; navigation closes from navigation/history events; async page data uses request-keyed loading and error state rather than synchronously setting state as an effect starts. Request abort controllers and stale-request guards remain in place, and API error messages, retry behavior, form validation, and UI loading states remain supported. No lint rules were disabled or suppressed. No backend source, MongoDB configuration, or environment file was edited.
+
+**Actual verification results:**
+
+- `npm run lint --prefix client` — baseline: 11 warnings, 0 errors; after changes: 0 warnings, 0 errors.
+- `npm test --prefix client` — 5 passed, 0 failed, 0 skipped.
+- `npm run build --prefix client` — passed; Vite transformed 2,264 modules and emitted the production bundle.
+- `npm run check --prefix server` — passed.
+- `npm test --prefix server` — 12 passed, 0 failed, 0 skipped.
+- `npm run test:integration --prefix server` — 2 passed, 0 failed, 0 skipped; the configured MongoDB connection, health API, vendor/invoice API behavior, and test-record cleanup all passed.
+
+**Independent browser verification:** No browser/visual QA was performed as part of this Copilot lint cleanup. The developer's later report of successful browser testing is recorded separately below; no individual workflows, viewport measurements, or screenshots were supplied.
+
+## Independent developer verification – Phase 5 (reported)
+
+The developer independently reports these final Phase 5 results. They are separate from CodeZero-run checks and Copilot-run checks above:
+
+- `npm run lint --prefix client` — 0 warnings and 0 errors across 29 files using 104 rules.
+- `npm test --prefix client` — 5/5 passed; `npm test --prefix server` — 12/12 passed; `npm run test:integration --prefix server` — 2/2 passed. Total: 19/19 passed, zero failed or skipped.
+- `npm run build --prefix client` — passed in 428 ms.
+- `npm run check --prefix server` — passed.
+- MongoDB connection — successful.
+- `git check-ignore server/.env` confirmed the file is ignored; `git ls-files server/.env` returned no tracked file.
+- Browser testing — reported successful by the developer. No specific workflows, viewport measurements, or screenshots were supplied, so this record does not claim them.
+
+The developer's automated integration tests use the configured test environment and clean up their own test records. No credential values or browser evidence are included in this record. Tool-run and developer-reported results are kept distinct throughout.
