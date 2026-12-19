@@ -1,6 +1,9 @@
 import cors from 'cors'
 import express from 'express'
+import invoiceRouter from './routes/invoiceRoutes.js'
 import healthRouter from './routes/healthRoutes.js'
+import vendorRouter from './routes/vendorRoutes.js'
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 
 export function createApp() {
   const app = express()
@@ -9,6 +12,10 @@ export function createApp() {
   app.use(cors({ origin: clientOrigin }))
   app.use(express.json())
   app.use('/api/v1', healthRouter)
+  app.use('/api/v1/vendors', vendorRouter)
+  app.use('/api/v1/invoices', invoiceRouter)
+  app.use(notFoundHandler)
+  app.use(errorHandler)
 
   return app
 }
