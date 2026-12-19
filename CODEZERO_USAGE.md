@@ -181,3 +181,35 @@ The developer independently reports these final Phase 5 results. They are separa
 - Browser testing — reported successful by the developer. No specific workflows, viewport measurements, or screenshots were supplied, so this record does not claim them.
 
 The developer's automated integration tests use the configured test environment and clean up their own test records. No credential values or browser evidence are included in this record. Tool-run and developer-reported results are kept distinct throughout.
+
+## Phase 6 – Final integration review and quality fix (supplementary Copilot work)
+
+**Attribution:** CodeZero remains the primary development tool responsible for Phases 1–5, including the complete React frontend. This Phase 6 review and the targeted fix below were supplementary GitHub Copilot work. No earlier CodeZero activity or evidence was removed or reattributed.
+
+**Implementation:** Browser review reproduced a vendor deletion HTTP 409 when invoices still referenced that vendor. The Vendors page had incorrectly stored this action failure as a list-loading error, hiding the vendor table until Retry. Copilot separated the delete-action error state from list-loading error state in `client/src/pages/VendorsPage.jsx`. After the change, the API's error is shown while the existing vendor list remains available. Backend source, MongoDB configuration, and environment files were not changed.
+
+**Copilot-assisted browser verification:** The shared local application was checked at desktop 1440×900, tablet 900×1000, and mobile 390×844; no horizontal overflow was observed. Verified scenarios:
+
+- Vendor search returned only the matching synthetic vendor, and clearing search restored both.
+- Invoice search returned only the matching synthetic invoice.
+- Vendor filtering and audit-status filtering returned the expected lists, including an empty combined filter; clearing the filters restored both invoices.
+- Audit Center Flagged and Verified tabs returned their respective invoices, Pending was empty, and All invoices restored both. Audit search and clearing it returned the expected filtered and complete lists.
+- For quantity 2 × 1000.00, 10% discount, and 18% tax: subtotal 2000.00, discount 200.00, taxable base 1800.00, tax 324.00, and expected grand total 2124.00. Declared 2250.00 resulted in flagged overbilling +126.00; declared 2124.00 was verified with 0.00 difference; declared 2000.00 resulted in underbilling -124.00.
+- A subtotal mismatch with a matching grand total was flagged. Repeated matching line items produced a potential duplicate warning without changing totals.
+- Resolution preserved the original audit finding. Outstanding overbilling decreased from 126.00 to 0.00 while historical overbilling remained 126.00.
+- A referenced-vendor deletion returned the expected HTTP 409 message and, after the fix, did not hide the vendor row.
+
+Only unique synthetic records created for these checks were deleted. The final health endpoint returned HTTP 200 with MongoDB connected; the final dashboard summary returned zero vendors, invoices, discrepancy counts, and monetary totals.
+
+**Copilot-run automated verification:** The following commands were run for this Phase 6 completion; all passed:
+
+- `npm run lint --prefix client` — passed; no warnings or errors were reported.
+- `npm test --prefix client` — 5 passed, 0 failed or skipped.
+- `npm run build --prefix client` — passed; Vite transformed 2,264 modules and completed in 968 ms.
+- `npm run check --prefix server` — passed.
+- `npm test --prefix server` — 12 passed, 0 failed or skipped.
+- `npm run test:integration --prefix server` — 2 passed, 0 failed or skipped; MongoDB connected and integration-managed records were cleaned up.
+
+**Independent developer verification:** These Phase 6 browser checks and automated commands were run using Copilot-assisted tools, not independently rerun by the developer. Earlier developer-reported Phase 5 results remain separately recorded above. No Phase 6 screenshots or independent developer browser results were supplied.
+
+**Not verified:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The default client README cleanup is intentionally deferred to Phase 7. Authentication and per-user authorization remain absent, so the unauthenticated write API must not be exposed publicly.

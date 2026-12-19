@@ -18,6 +18,7 @@ export default function VendorsPage({ initialNew = false }) {
   const loading = !currentLoadState
   const [saving, setSaving] = useState(false)
   const loadError = currentLoadState?.error || ''
+  const [actionError, setActionError] = useState('')
   const [formError, setFormError] = useState('')
   const [success, setSuccess] = useState('')
   const [search, setSearch] = useState('')
@@ -52,6 +53,7 @@ export default function VendorsPage({ initialNew = false }) {
 
   function openCreateForm() {
     setEditing(null)
+    setActionError('')
     setFormError('')
     setSuccess('')
     setFormOpen(true)
@@ -59,6 +61,7 @@ export default function VendorsPage({ initialNew = false }) {
 
   function openEditForm(vendor) {
     setEditing(vendor)
+    setActionError('')
     setFormError('')
     setSuccess('')
     setFormOpen(true)
@@ -84,13 +87,14 @@ export default function VendorsPage({ initialNew = false }) {
 
   async function removeVendor(vendor) {
     if (!window.confirm(`Delete ${vendor.name}? This cannot be undone.`)) return
+    setActionError('')
     setSuccess('')
     try {
       await deleteVendor(vendor._id)
       setSuccess('Vendor deleted.')
       setReloadKey((key) => key + 1)
     } catch (error) {
-      setLoadState({ requestKey: reloadKey, error: error.message })
+      setActionError(error.message)
     }
   }
 
@@ -118,6 +122,7 @@ export default function VendorsPage({ initialNew = false }) {
           vendor={editing}
         />
       )}
+      {actionError && <ErrorState message={actionError} />}
       <section className="panel directory-panel">
         <div className="directory-toolbar">
           <div className="directory-toolbar__title">

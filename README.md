@@ -186,6 +186,30 @@ The developer independently reports the following Phase 5 verification results:
 
 These are developer-reported independent results, not results attributed to CodeZero or GitHub Copilot. The integration suite uses the configured local database and cleans up its own test records; do not run it against production data.
 
+### Phase 6 integration review and verification
+
+**Attribution:** CodeZero remains the primary development tool for Phases 1–5. GitHub Copilot provided supplementary Phase 6 review and the targeted vendor-list fix; prior CodeZero implementation and evidence were preserved.
+
+**Copilot-assisted fix:** A vendor deletion rejected with HTTP 409 because invoices referenced the vendor was incorrectly treated as a vendor-list loading error, hiding the list until Retry. The delete-action error now has separate state from list-loading errors, so the existing vendor list remains visible alongside the error message. No backend or MongoDB configuration was changed.
+
+**Copilot-assisted browser verification:** The shared local application was exercised at desktop **1440×900**, tablet **900×1000**, and mobile **390×844**. No horizontal overflow was observed. Browser checks confirmed:
+
+- Vendor search isolates the matching vendor; clearing search restores both test vendors.
+- Invoice search isolates the matching invoice. Vendor and audit-status filters return the expected verified, flagged, and empty combined-filter results; clearing filters restores both invoices.
+- Audit Center status tabs show the matching flagged or verified records, show no pending records, and restore both records when “All invoices” is selected. Audit search and clearing it also return the expected records.
+- With quantity 2, unit price 1000.00, 10% discount, and 18% tax, the calculated figures were subtotal 2000.00, discount 200.00, taxable base 1800.00, tax 324.00, and expected total 2124.00. A declared total of 2250.00 was flagged as overbilling by 126.00; 2124.00 was verified with zero difference; 2000.00 was flagged as underbilling with signed difference -124.00.
+- A component mismatch with a matching grand total was flagged, and matching line items produced a potential duplicate warning for human review.
+- Resolving the overbilling review preserved its original findings. Dashboard outstanding overbilling changed from 126.00 to 0.00 while historical exposure remained 126.00.
+- The referenced-vendor deletion conflict displayed the HTTP 409 message without hiding the vendor list.
+
+All unique synthetic records created for these browser checks were deleted. The final API summary returned zero vendors, invoices, discrepancy counts, and monetary totals. The API health endpoint returned HTTP 200 with the database connected.
+
+**Actual automated verification run for Phase 6:** `npm run lint --prefix client` passed with no warnings or errors reported; `npm test --prefix client` passed 5/5; `npm run build --prefix client` passed (Vite transformed 2,264 modules, build completed in 968 ms); `npm run check --prefix server` passed; `npm test --prefix server` passed 12/12; and `npm run test:integration --prefix server` passed 2/2 with MongoDB connected and test records cleaned up. Total: 19 tests passed, zero failed or skipped.
+
+**Independent developer verification:** The browser interactions and automated commands above were run through the Copilot-assisted session, not independently rerun by the developer. The developer-reported Phase 5 results above remain separately attributed; no Phase 6 screenshot evidence or separate developer-run browser results were supplied.
+
+**Remaining unverified:** Cross-browser compatibility, large-dataset behavior, and public deployment were not tested. The client README template cleanup remains deferred to Phase 7. Authentication and per-user authorization are not implemented; do not expose the API publicly.
+
 ### Limitations
 
 This deterministic arithmetic check does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This application has no authentication or per-user data isolation, so expose its write API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR, or payment blocking. Dashboard historical exposure is based on the audit findings currently stored on invoices, not an immutable event history.
