@@ -72,15 +72,61 @@ All responses use `{ "success": true, "data": ... }` on success and `{ "success"
 | GET, PATCH, DELETE | `/api/v1/vendors/:id` | Retrieve, partially update, or delete a vendor |
 | GET, POST | `/api/v1/invoices` | List or create invoices; list accepts optional `?vendorId=` |
 | GET, PUT, DELETE | `/api/v1/invoices/:id` | Retrieve, replace, or delete an invoice |
+| POST | `/api/v1/invoices/:id/audit` | Recalculate and persist an audit |
+| GET | `/api/v1/invoices/:id/audit` | Retrieve the stored audit and resolution |
+| PATCH | `/api/v1/invoices/:id/resolve` | Resolve a flagged invoice with a note |
+| GET | `/api/v1/audits/summary` | Return invoice, vendor, audit and exposure totals |
 | GET | `/api/v1/health` | Report API and database connection status |
+
+Resolution request:
+
+```json
+{ "resolutionNote": "Reviewed and accepted for follow-up." }
+```
+
+The note must be non-empty; only flagged invoices can be resolved. A successful response retains findings and amounts, sets status to `resolved`, and records the note and time; resolution does not mean the invoice was financially correct. Re-auditing recalculates and may return the invoice to `flagged` or `verified`. Editing an invoice recalculates its audit and clears any prior resolution. Invalid IDs/notes return 400, missing invoices 404, and resolving a non-flagged invoice returns 409.
+
+Audit retrieval and re-audit responses follow this structure (amounts are decimal strings):
+
+```json
+{
+  "success": true,
+  "data": {
+    "auditStatus": "flagged",
+    "audit": {
+      "classification": "overbilling",
+      "signedGrandTotalDifference": "126.00",
+      "absoluteGrandTotalDifference": "126.00",
+      "discrepancies": [{
+        "code": "GRAND_TOTAL_MISMATCH",
+        "field": "grandTotal",
+        "declaredAmount": "2250.00",
+        "expectedAmount": "2124.00",
+        "signedDifference": "126.00",
+        "absoluteDifference": "126.00",
+        "explanation": "Declared grand total is 126.00 higher than the calculated grand total."
+      }],
+      "duplicateLineWarnings": [],
+      "auditedAt": "2026-12-19T00:00:00.000Z"
+    },
+    "resolution": null
+  }
+}
+```
+
+A legacy, not-yet-audited invoice returns `auditStatus: "pending"` and `audit: null`.
+
+The summary response includes `totalInvoices`, `totalVendors`, individual pending/verified/flagged/resolved counts and `invoiceCountsByAuditStatus`, `totalDeclaredInvoiceAmount`, `totalCalculatedInvoiceAmount`, `historicalExposure` positive/negative totals, `outstandingFlaggedOverbilling`, and `discrepancyCountsByType`. Historical exposure includes resolved audit findings; outstanding overbilling includes only currently flagged invoices with positive grand-total differences. Money fields use decimal strings. Component discrepancy amounts are never summed to determine exposure.
 
 Vendor fields are `name` (required), `email`, `phoneNumber`, `gstin`, and `address`. Invoice create/replace accepts `invoiceNumber`, `vendorId`, ISO `invoiceDate`, optional ISO `dueDate`, `lineItems`, declared `subtotal`, `taxAmount`, `discountAmount`, `grandTotal`, and optional `notes`. Each item accepts `description`, `quantity`, `unitPrice`, and optional `discountPercentage` and `taxPercentage`.
 
-Vendors and invoices have Mongoose timestamps. Invoices keep declared amounts separately from calculated amounts and start with `auditStatus: "pending"`. An invoice number is unique per vendor, compared after trimming and case normalization; another vendor may use the same number. A vendor cannot be deleted while invoices reference it.
+Vendors and invoices have Mongoose timestamps. Invoices keep declared amounts separately from calculated amounts and are audited on create/update: they receive `verified` if no amount mismatches or duplicate-line warnings exist, otherwise `flagged`. An invoice number is unique per vendor, compared after trimming and case normalization; another vendor may use the same number. A vendor cannot be deleted while invoices reference it.
 
 ### Billing precision and rules
 
-The current single-currency assumption is two decimal places. Unit prices and declared money allow at most two decimals, quantities at most three, and rates at most two. Calculations convert these inputs to scaled integers with `BigInt`; no floating-point arithmetic is used. At each line stage, round half up to cents: gross = quantity × unit price; discount = gross × discount rate; taxable = gross − discount; tax = taxable × tax rate; final = taxable + tax. Invoice subtotal sums line gross amounts, and expected total = subtotal − discounts + tax. Declared amounts are never overwritten by calculated results. This does not validate tax law, currency, or whether the declared amounts agree with the calculated ones; discrepancy review is a later phase.
+The current single-currency assumption is two decimal places. Unit prices and declared money allow at most two decimals, quantities at most three, and rates at most two. Calculations convert these inputs to scaled integers with `BigInt`; no floating-point arithmetic is used. At each line stage, round half up to cents: gross = quantity × unit price; discount = gross × discount rate; taxable = gross − discount; tax = taxable × tax rate; final = taxable + tax. Invoice subtotal sums line gross amounts, and expected total = subtotal − discounts + tax. Declared amounts are never overwritten by calculated results.
+
+The audit compares declared subtotal, discount, tax and grand total against calculated values with exact integer cents and zero-cent tolerance. Mismatch codes are `SUBTOTAL_MISMATCH`, `DISCOUNT_MISMATCH`, `TAX_MISMATCH`, and `GRAND_TOTAL_MISMATCH`; each result includes declared/expected values, signed and absolute difference, and an explanation. Signed grand-total difference is declared minus expected: positive means `overbilling`, negative `underbilling`, zero `matched`. Any component mismatch flags the invoice even when its grand total matches. Potential duplicate line items are warnings only, matched by normalized description and identical quantity, price, discount and tax inputs; no lines or totals are changed. Exposure is calculated from the grand-total difference only, never by summing component differences.
 
 Validation rejects missing required values, malformed ObjectIds/dates, empty line-item arrays, non-positive quantities, negative prices/totals, and rates outside 0–100. Invalid input returns 400, missing records 404, duplicate invoice numbers and referenced-vendor deletion 409, and unexpected errors return a generic 500 response without database internals. Optional GSTIN validation only checks a basic 15-character format.
 
@@ -96,13 +142,13 @@ Pop-Location
 
 `npm test` runs database-free unit tests using Node's built-in test runner. `npm run test:integration` requires `server/.env` to point to `billaudit`; it creates uniquely marked vendor/invoice records in the application collections and removes only records created by that run. It never clears collections or drops the database, and should not be run against production data. Integration tests bind to an ephemeral local port rather than port 5000.
 
-Phase 2's separate `npm run db:verify` checks connection and CRUD in the dedicated `billaudit_phase2_verification` collection; it does not replace the Phase 3 API integration tests.
+Phase 2's separate `npm run db:verify` checks connection and CRUD in the dedicated `billaudit_phase2_verification` collection; it does not replace API integration tests.
 
 `npm run check` syntax-checks the backend server entry point. For a full manual syntax check, use `node --check` on the source, scripts, and test files.
 
 ### Limitations
 
-This phase has no authentication or per-user data isolation, so expose the API only in a trusted local/development environment. There is no pagination, multi-currency support, tax-law validation, product catalog, automated discrepancy detection, OCR, or frontend invoice/vendor UI. The invoice audit status is only initialized to pending.
+This deterministic arithmetic check does not establish contract terms, legal tax treatment, fraud, or intent. Duplicate-line matches may be legitimate and require human review. There is no immutable historical audit trail; editing an invoice replaces its prior audit findings when it recalculates. This phase has no authentication or per-user data isolation, so expose the API only in a trusted local/development environment. There is no pagination, multi-currency support, statutory tax compliance verification, product catalog, OCR, payment blocking, or frontend invoice/vendor UI. The React dashboard is planned for Phase 5.
 
 **Phase 2 verification status:** The user independently reports that `npm run db:verify` completed successfully, including the MongoDB connection, health endpoint, CRUD operations, and connection closure. The user checked Atlas IP access and database-user permissions and corrected the local connection string, including `authSource=admin`. The precise cause of the initial connection failure was not confirmed. This is the user's independent verification report; CodeZero did not rerun the database check.
 
@@ -112,6 +158,16 @@ The developer independently reports that `npm run check --prefix server` passed,
 
 The developer also manually tested the running API with PowerShell `Invoke-RestMethod`: health returned `ok` with the database connected; vendor and invoice creation succeeded; duplicate invoice creation and deleting a referenced vendor both returned HTTP 409; and deleting the test invoice/vendor left vendor and invoice list endpoints empty.
 
-For the manual invoice test, quantity 2 at 1000.00 per unit produced a gross of 2000.00, a 200.00 discount, taxable amount 1800.00, tax of 324.00, and calculated expected grand total 2124.00. The API returned those calculated values while preserving the separately declared grand total of 2250.00. The developer identified the 126.00 difference as a potential overbilling amount. The invoice remained pending because discrepancy detection and review are not implemented until Phase 4.
+For the manual invoice test, quantity 2 at 1000.00 per unit produced a gross of 2000.00, a 200.00 discount, taxable amount 1800.00, tax of 324.00, and calculated expected grand total 2124.00. The API returned those calculated values while preserving the separately declared grand total of 2250.00. The developer identified the 126.00 difference as a potential overbilling amount. The invoice remained pending at that time because discrepancy detection was not yet implemented.
 
 During independent testing, startup reported that port 5000 was already occupied. The developer did not terminate that process or change port configuration; they verified the functional health, vendor, and invoice endpoints on the already-running BillAudit backend instead. These are developer-reported independent results, not tests rerun by CodeZero.
+
+### Phase 4 independent developer verification
+
+The developer independently confirmed the Phase 4 feature branch and that `server/.env` is ignored and untracked. They report that `npm run check --prefix server` passed, `npm test --prefix server` passed 12 tests with zero failures/skips, and `npm run test:integration --prefix server` passed 2 tests with zero failures/skips; MongoDB Atlas connected successfully.
+
+Using live API calls, the developer reports that health returned `ok` with the database connected; the initial summary had zero vendors and invoices; and a unique synthetic vendor and invoice were created and audited. For quantity 2 at 1000.00, 10% discount and 18% tax, the engine returned subtotal 2000.00, discount 200.00, taxable amount 1800.00, tax 324.00, and expected total 2124.00. With declared total 2250.00, the invoice was `flagged` as `overbilling`, with signed difference 126.00 and `GRAND_TOTAL_MISMATCH`; the explanation was correct and the declared amounts remained preserved. The audit was retrieved, and the dashboard reported one vendor, one invoice, one flagged invoice, historical potential overbilling 126.00, and outstanding flagged overbilling 126.00.
+
+The developer resolved the invoice with a note. The audit became `resolved`, with its note, timestamp, original discrepancy, and 126.00 difference preserved. The dashboard then reported zero flagged and one resolved invoice; historical potential overbilling remained 126.00 while outstanding flagged overbilling became 0.00. They then updated the same invoice with declared grand total 2000.00; it was flagged as `underbilling` against expected 2124.00, with signed difference -124.00, absolute difference 124.00, a correct explanation, and no previous resolution in the updated response.
+
+The invoice correction path is covered by the independently reported integration-test success; no separate manual correction result was supplied. The developer reports deleting only the synthetic invoice and vendor; the final dashboard returned zero vendors, invoices, discrepancy counts, and monetary totals. These manual and automated results are independently reported by the developer, not tests rerun by CodeZero. They do not constitute a complete independent source-code review.

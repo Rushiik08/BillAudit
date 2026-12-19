@@ -16,6 +16,15 @@ const invoiceIds = new Set()
 let server
 let baseUrl
 
+function addMoney(left, right) {
+  const toCents = (value) => {
+    const [whole, fraction] = value.split('.')
+    return BigInt(whole) * 100n + BigInt(fraction)
+  }
+  const cents = toCents(left) + toCents(right)
+  return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`
+}
+
 before(async () => {
   await connectDatabase()
   server = createServer(createApp())
@@ -61,6 +70,10 @@ test('health endpoint reports connected database', async () => {
 })
 
 test('vendor and invoice APIs validate, calculate, prevent duplicates, and clean up records', async () => {
+  const initialSummaryResponse = await request('/audits/summary')
+  assert.equal(initialSummaryResponse.response.status, 200)
+  const initialSummary = initialSummaryResponse.payload.data
+
   const createdVendor = await request('/vendors', {
     method: 'POST',
     body: { name: marker, email: 'billing@example.test' },
@@ -119,7 +132,20 @@ test('vendor and invoice APIs validate, calculate, prevent duplicates, and clean
   invoiceIds.add(invoiceId)
   assert.equal(createdInvoice.payload.data.calculatedAmounts.expectedGrandTotal, '94.50')
   assert.equal(createdInvoice.payload.data.declaredAmounts.grandTotal, '94.50')
-  assert.equal(createdInvoice.payload.data.auditStatus, 'pending')
+  assert.equal(createdInvoice.payload.data.auditStatus, 'verified')
+  assert.deepEqual(createdInvoice.payload.data.audit.discrepancies, [])
+
+  const resolveVerified = await request(`/invoices/${createdInvoice.payload.data._id}/resolve`, {
+    method: 'PATCH',
+    body: { resolutionNote: 'This invoice is not flagged.' },
+  })
+  assert.equal(resolveVerified.response.status, 409)
+
+  const clientSuppliedAudit = await request('/invoices', {
+    method: 'POST',
+    body: { ...invoiceBody, invoiceNumber: `${marker}-CLIENT-AUDIT`, auditStatus: 'verified' },
+  })
+  assert.equal(clientSuppliedAudit.response.status, 400)
 
   const duplicate = await request('/invoices', { method: 'POST', body: invoiceBody })
   assert.equal(duplicate.response.status, 409)
@@ -170,6 +196,124 @@ test('vendor and invoice APIs validate, calculate, prevent duplicates, and clean
     assert.equal(deleted.response.status, 200)
     invoiceIds.delete(id)
   }
+
+  const overbillBody = {
+    invoiceNumber: `${marker}-OVERBILL`,
+    vendorId: secondVendorId,
+    invoiceDate: '2026-03-21',
+    lineItems: [{
+      description: 'Equipment',
+      quantity: '2',
+      unitPrice: '1000.00',
+      discountPercentage: '10',
+      taxPercentage: '18',
+    }],
+    subtotal: '2000.00',
+    discountAmount: '200.00',
+    taxAmount: '324.00',
+    grandTotal: '2250.00',
+  }
+  const flaggedResult = await request('/invoices', { method: 'POST', body: overbillBody })
+  assert.equal(flaggedResult.response.status, 201)
+  const flaggedId = flaggedResult.payload.data._id
+  invoiceIds.add(flaggedId)
+  assert.equal(flaggedResult.payload.data.auditStatus, 'flagged')
+  assert.equal(flaggedResult.payload.data.audit.classification, 'overbilling')
+  assert.equal(flaggedResult.payload.data.audit.signedGrandTotalDifference, '126.00')
+  assert.equal(flaggedResult.payload.data.audit.discrepancies[0].code, 'GRAND_TOTAL_MISMATCH')
+
+  const underbillResult = await request('/invoices', {
+    method: 'POST',
+    body: {
+      ...overbillBody,
+      invoiceNumber: `${marker}-UNDERBILL`,
+      vendorId,
+      grandTotal: '2100.00',
+    },
+  })
+  assert.equal(underbillResult.response.status, 201)
+  const underbillId = underbillResult.payload.data._id
+  invoiceIds.add(underbillId)
+  assert.equal(underbillResult.payload.data.audit.classification, 'underbilling')
+  assert.equal(underbillResult.payload.data.audit.signedGrandTotalDifference, '-24.00')
+
+  const getAudit = await request(`/invoices/${flaggedId}/audit`)
+  assert.equal(getAudit.response.status, 200)
+  assert.equal(getAudit.payload.data.auditStatus, 'flagged')
+  assert.equal(getAudit.payload.data.audit.signedGrandTotalDifference, '126.00')
+
+  const manualAudit = await request(`/invoices/${flaggedId}/audit`, { method: 'POST' })
+  assert.equal(manualAudit.response.status, 200)
+  assert.equal(manualAudit.payload.data.auditStatus, 'flagged')
+  assert.equal(manualAudit.payload.data.audit.signedGrandTotalDifference, '126.00')
+
+  const invalidResolution = await request(`/invoices/${flaggedId}/resolve`, {
+    method: 'PATCH',
+    body: { resolutionNote: '   ' },
+  })
+  assert.equal(invalidResolution.response.status, 400)
+
+  const resolved = await request(`/invoices/${flaggedId}/resolve`, {
+    method: 'PATCH',
+    body: { resolutionNote: 'Reviewed and accepted for this integration test.' },
+  })
+  assert.equal(resolved.response.status, 200)
+  assert.equal(resolved.payload.data.auditStatus, 'resolved')
+  assert.equal(resolved.payload.data.audit.signedGrandTotalDifference, '126.00')
+  assert.ok(resolved.payload.data.resolution.note)
+  assert.equal(resolved.payload.data.audit.discrepancies[0].code, 'GRAND_TOTAL_MISMATCH')
+
+  const resolvedFilter = await request('/invoices?auditStatus=resolved')
+  assert.ok(resolvedFilter.payload.data.some((invoice) => invoice._id === flaggedId))
+  const flaggedFilter = await request('/invoices?auditStatus=flagged')
+  assert.ok(!flaggedFilter.payload.data.some((invoice) => invoice._id === flaggedId))
+  const invalidStatus = await request('/invoices?auditStatus=unknown')
+  assert.equal(invalidStatus.response.status, 400)
+  const unsupportedFilter = await request('/invoices?unexpected=value')
+  assert.equal(unsupportedFilter.response.status, 400)
+
+  const summaryResponse = await request('/audits/summary')
+  assert.equal(summaryResponse.response.status, 200)
+  const summary = summaryResponse.payload.data
+  assert.equal(summary.totalInvoices, initialSummary.totalInvoices + 2)
+  assert.equal(summary.totalVendors, initialSummary.totalVendors + 2)
+  assert.equal(summary.invoiceCountsByAuditStatus.verified, initialSummary.invoiceCountsByAuditStatus.verified)
+  assert.equal(summary.invoiceCountsByAuditStatus.flagged, initialSummary.invoiceCountsByAuditStatus.flagged + 1)
+  assert.equal(summary.invoiceCountsByAuditStatus.resolved, initialSummary.invoiceCountsByAuditStatus.resolved + 1)
+  assert.equal(summary.flaggedInvoiceCount, initialSummary.flaggedInvoiceCount + 1)
+  assert.equal(summary.totalDeclaredInvoiceAmount, addMoney(initialSummary.totalDeclaredInvoiceAmount, '4350.00'))
+  assert.equal(summary.totalCalculatedInvoiceAmount, addMoney(initialSummary.totalCalculatedInvoiceAmount, '4248.00'))
+  assert.equal(
+    summary.historicalExposure.potentialOverbilling,
+    addMoney(initialSummary.historicalExposure.potentialOverbilling, '126.00'),
+  )
+  assert.equal(
+    summary.historicalExposure.potentialUnderbilling,
+    addMoney(initialSummary.historicalExposure.potentialUnderbilling, '24.00'),
+  )
+  assert.equal(
+    summary.outstandingFlaggedOverbilling,
+    initialSummary.outstandingFlaggedOverbilling,
+  )
+  assert.equal(
+    summary.discrepancyCountsByType.GRAND_TOTAL_MISMATCH,
+    initialSummary.discrepancyCountsByType.GRAND_TOTAL_MISMATCH + 2,
+  )
+
+  const correctedUpdate = await request(`/invoices/${flaggedId}`, {
+    method: 'PUT',
+    body: { ...overbillBody, grandTotal: '2124.00' },
+  })
+  assert.equal(correctedUpdate.response.status, 200)
+  assert.equal(correctedUpdate.payload.data.auditStatus, 'verified')
+  assert.deepEqual(correctedUpdate.payload.data.audit.discrepancies, [])
+  assert.equal(correctedUpdate.payload.data.resolutionNote, undefined)
+  assert.equal(correctedUpdate.payload.data.resolvedAt, undefined)
+
+  await request(`/invoices/${flaggedId}`, { method: 'DELETE' })
+  invoiceIds.delete(flaggedId)
+  await request(`/invoices/${underbillId}`, { method: 'DELETE' })
+  invoiceIds.delete(underbillId)
 
   const deletedVendor = await request(`/vendors/${vendorId}`, { method: 'DELETE' })
   assert.equal(deletedVendor.response.status, 200)

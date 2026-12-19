@@ -1,8 +1,11 @@
 import {
+  auditInvoice,
   createInvoice,
   deleteInvoice,
+  getInvoiceAudit,
   getInvoice,
   listInvoices,
+  resolveInvoice,
   updateInvoice,
 } from '../services/invoiceService.js'
 import { serializeDocument } from '../utils/serializeDocument.js'
@@ -19,7 +22,18 @@ export async function postInvoice(request, response) {
 }
 
 export async function getInvoices(request, response) {
-  const invoices = await listInvoices(request.query.vendorId)
+  const allowedStatuses = new Set(['pending', 'verified', 'flagged', 'resolved'])
+  const { vendorId, auditStatus } = request.query
+  if (Object.keys(request.query).some((key) => key !== 'vendorId' && key !== 'auditStatus')) {
+    throw new ApiError(400, 'Unsupported invoice filter.')
+  }
+  if (Array.isArray(vendorId) || Array.isArray(auditStatus)) {
+    throw new ApiError(400, 'Invoice filters must be provided once.')
+  }
+  if (auditStatus && !allowedStatuses.has(auditStatus)) {
+    throw new ApiError(400, 'Audit status filter is invalid.')
+  }
+  const invoices = await listInvoices({ vendorId, auditStatus })
   response.json({ success: true, data: invoices.map(serializeDocument) })
 }
 
@@ -42,4 +56,47 @@ export async function removeInvoice(request, response) {
   validateId(request.params.id)
   await deleteInvoice(request.params.id)
   response.json({ success: true, data: { id: request.params.id, deleted: true } })
+}
+
+function auditResponse(invoice) {
+  return {
+    auditStatus: invoice.auditStatus,
+    audit: invoice.audit ? serializeDocument(invoice).audit : null,
+    resolution: invoice.resolutionNote
+      ? {
+          note: invoice.resolutionNote,
+          resolvedAt: invoice.resolvedAt,
+        }
+      : null,
+  }
+}
+
+export async function postInvoiceAudit(request, response) {
+  validateId(request.params.id)
+  const invoice = await auditInvoice(request.params.id)
+  response.json({ success: true, data: auditResponse(invoice) })
+}
+
+export async function getInvoiceAuditById(request, response) {
+  validateId(request.params.id)
+  const invoice = await getInvoiceAudit(request.params.id)
+  response.json({ success: true, data: auditResponse(invoice) })
+}
+
+export async function patchInvoiceResolution(request, response) {
+  validateId(request.params.id)
+  const body = request.body
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => key !== 'resolutionNote') ||
+    typeof body.resolutionNote !== 'string' ||
+    !body.resolutionNote.trim()
+  ) {
+    throw new ApiError(400, 'A non-empty resolutionNote is required.')
+  }
+
+  const invoice = await resolveInvoice(request.params.id, body.resolutionNote)
+  response.json({ success: true, data: auditResponse(invoice) })
 }

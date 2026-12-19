@@ -23,6 +23,49 @@ const invoiceLineSchema = new mongoose.Schema(
   { _id: true },
 )
 
+const discrepancySchema = new mongoose.Schema(
+  {
+    code: {
+      type: String,
+      enum: ['SUBTOTAL_MISMATCH', 'DISCOUNT_MISMATCH', 'TAX_MISMATCH', 'GRAND_TOTAL_MISMATCH'],
+      required: true,
+    },
+    field: { type: String, required: true },
+    declaredAmount: { type: mongoose.Schema.Types.Decimal128, required: true },
+    expectedAmount: { type: mongoose.Schema.Types.Decimal128, required: true },
+    signedDifference: { type: mongoose.Schema.Types.Decimal128, required: true },
+    absoluteDifference: { type: mongoose.Schema.Types.Decimal128, required: true },
+    explanation: { type: String, required: true },
+  },
+  { _id: false },
+)
+
+const duplicateLineWarningSchema = new mongoose.Schema(
+  {
+    code: { type: String, enum: ['POTENTIAL_DUPLICATE_LINE_ITEM'], required: true },
+    lineIndices: { type: [Number], required: true },
+    normalizedDescription: { type: String, required: true },
+    explanation: { type: String, required: true },
+  },
+  { _id: false },
+)
+
+const auditSchema = new mongoose.Schema(
+  {
+    classification: {
+      type: String,
+      enum: ['overbilling', 'underbilling', 'matched'],
+      required: true,
+    },
+    signedGrandTotalDifference: { type: mongoose.Schema.Types.Decimal128, required: true },
+    absoluteGrandTotalDifference: { type: mongoose.Schema.Types.Decimal128, required: true },
+    discrepancies: { type: [discrepancySchema], default: [] },
+    duplicateLineWarnings: { type: [duplicateLineWarningSchema], default: [] },
+    auditedAt: { type: Date, required: true },
+  },
+  { _id: false },
+)
+
 const invoiceSchema = new mongoose.Schema(
   {
     invoiceNumber: { type: String, required: true, trim: true, maxlength: 100 },
@@ -50,10 +93,13 @@ const invoiceSchema = new mongoose.Schema(
     },
     auditStatus: {
       type: String,
-      enum: ['pending'],
+      enum: ['pending', 'verified', 'flagged', 'resolved'],
       default: 'pending',
       required: true,
     },
+    audit: { type: auditSchema, default: undefined },
+    resolutionNote: { type: String, trim: true, maxlength: 2000 },
+    resolvedAt: { type: Date },
     notes: { type: String, trim: true, maxlength: 2000 },
   },
   { timestamps: true, versionKey: false },
